@@ -1,0 +1,12 @@
+Check,Result
+Original row count,89568
+Invalid timestamps,0
+Duplicate timestamp rows,0
+Records outside expected date range,0
+Expected 15-minute records,105312
+Missing timestamps,15744
+Completely missing dates,164
+Rows with at least one missing generation value,15761
+Missing values - Generation (MW),15761
+Numeric conversion errors - Generation (MW),0
+Negative values - Generation (MW),0

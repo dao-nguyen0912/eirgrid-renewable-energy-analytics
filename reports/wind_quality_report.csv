@@ -1,0 +1,15 @@
+Check,Result
+Original row count,105312
+Invalid timestamps,0
+Duplicate timestamp rows,0
+Records outside expected date range,0
+Expected 15-minute records,105312
+Missing timestamps,0
+Completely missing dates,0
+Rows with at least one missing generation value,17
+Missing values - FORECAST WIND GENERATION (MW),12
+Numeric conversion errors - FORECAST WIND GENERATION (MW),0
+Negative values - FORECAST WIND GENERATION (MW),0
+Missing values - ACTUAL WIND GENERATION (MW),17
+Numeric conversion errors - ACTUAL WIND GENERATION (MW),0
+Negative values - ACTUAL WIND GENERATION (MW),0

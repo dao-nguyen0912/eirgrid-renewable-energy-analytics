@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Energy Generation Analytics</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--ink:#172033;--muted:#667085;--line:#e4e8f0;--blue:#3978c6;--green:#159b76;--orange:#df9135;--red:#c65a5a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:#14243a;color:white;padding:25px max(20px,calc((100% - 1200px)/2))}header h1{margin:0;font-size:26px}header p{margin:5px 0 0;color:#d0d9e7}
+main{max-width:1200px;margin:22px auto;padding:0 18px}.toolbar,.card,.metric{background:var(--card);border:1px solid var(--line);border-radius:13px}
+.toolbar{padding:14px;display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin-bottom:16px}.field{display:flex;flex-direction:column;gap:4px}.field label{font-size:12px;color:var(--muted)}input,select,button{font:inherit;border:1px solid #d5dbe5;border-radius:8px;padding:8px 10px;background:white;color:var(--ink)}button{cursor:pointer}button.active{background:#e8f0fc;border-color:#8aaddc}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.metric{padding:15px}.metric small{display:block;color:var(--muted)}.metric strong{display:block;font-size:25px;margin-top:3px}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:15px 0}.tab{padding:8px 13px}.card{padding:16px;margin-bottom:16px}.card h2{font-size:17px;margin:0 0 12px}.chart{width:100%;min-height:360px}.muted{color:var(--muted);font-size:13px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);white-space:nowrap}th{background:#f8f9fc}.status{padding:10px 12px;border-radius:8px;background:#edf5ff;color:#214f82;margin-bottom:14px}.hidden{display:none}.error{background:#fff0f0;color:#8e2525;padding:12px;border-radius:8px}
+@media(max-width:750px){.metrics{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}header h1{font-size:22px}.chart{min-height:310px}}
+</style>
+</head>
+<body>
+<header><h1>⚡ Energy Generation Analytics</h1><p>15-minute generation data · Wind forecast performance · Imputation validation</p></header>
+<main>
+<div id="status" class="status">Loading CSV datasets…</div>
+<div class="toolbar">
+ <div class="field"><label for="start">Start date</label><input id="start" type="date"></div>
+ <div class="field"><label for="end">End date</label><input id="end" type="date"></div>
+ <div class="field"><label for="series">Trend series</label><select id="series"><option value="all">All series</option><option value="generation">Total generation</option><option value="actual">Actual wind</option><option value="forecast">Wind forecast</option></select></div>
+ <button id="apply">Apply filters</button><button id="reset">Reset</button>
+</div>
+<section class="metrics">
+ <div class="metric"><small>Mean total generation</small><strong id="mGen">—</strong></div>
+ <div class="metric"><small>Mean actual wind</small><strong id="mActual">—</strong></div>
+ <div class="metric"><small>Wind forecast MAE</small><strong id="mMae">—</strong></div>
+ <div class="metric"><small>Forecast correlation</small><strong id="mCorr">—</strong></div>
+</section>
+<nav class="tabs">
+ <button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="forecast">Forecast analysis</button><button class="tab" data-tab="patterns">Time patterns</button><button class="tab" data-tab="quality">Imputation validation</button>
+</nav>
+<section id="overview" class="tabcontent">
+ <div class="card"><h2>Monthly average generation</h2><div id="monthly" class="chart"></div><p class="muted">Monthly means exclude null values. Partial first and last months are included.</p></div>
+ <div class="card"><h2>Daily generation trend</h2><div id="daily" class="chart"></div></div>
+</section>
+<section id="forecast" class="tabcontent hidden">
+ <div class="grid2"><div class="card"><h2>Actual versus forecast wind</h2><div id="scatter" class="chart"></div></div><div class="card"><h2>Forecast error by month</h2><div id="errors" class="chart"></div></div></div>
+ <div class="card"><h2>Forecast performance metrics</h2><div id="forecastMetrics" class="tablewrap"></div></div>
+</section>
+<section id="patterns" class="tabcontent hidden">
+ <div class="card"><h2>Average generation by hour of day</h2><div id="hourly" class="chart"></div></div>
+ <div class="card"><h2>Average generation by weekday</h2><div id="weekday" class="chart"></div></div>
+</section>
+<section id="quality" class="tabcontent hidden">
+ <div class="status">Validation rule: missing runs of 1–4 consecutive 15-minute rows are eligible for imputation; runs longer than 4 rows are retained. The 01:00–01:45 missing interval on the last Sunday in March is classified separately as a DST exception.</div>
+ <div class="card"><h2>Data quality summary</h2><div id="qualityTable" class="tablewrap"></div></div>
+ <div class="card"><h2>Missing observations by category</h2><div id="qualityChart" class="chart"></div></div>
+ <div class="card"><h2>Monthly data completeness</h2><div id="completeness" class="chart"></div></div>
+ <div class="card"><h2>Missing-run details</h2><div class="field" style="max-width:280px;margin-bottom:10px"><label for="qualitySeries">Series</label><select id="qualitySeries"><option>Total generation</option><option>Actual wind</option><option>Wind forecast</option></select></div><div id="runsTable" class="tablewrap"></div></div>
+</section>
+<footer class="muted" style="padding:8px 2px 25px">All statistics are computed in your browser from the CSV files in this repository. Missing values are excluded from averages, not treated as zero.</footer>
+</main>
+<script>
+const DATA={generation:'data/generation_imputed.csv',wind:'data/wind_imputed.csv'};
+let gen=[],wind=[],joined=[],filtered=[];
+const $=id=>document.getElementById(id), num=x=>Number.isFinite(x)?x.toLocaleString(undefined,{maximumFractionDigits:1}):'—';
+function parseBool(v){return String(v).toLowerCase()==='true'||v===1||v==='1'}
+function parseTime(v){const d=new Date(String(v).replace(' ','T')+'Z');return Number.isNaN(+d)?null:d}
+function mean(a){const v=a.filter(Number.isFinite);return v.length?v.reduce((s,x)=>s+x,0)/v.length:NaN}
+function stats(a){const v=a.filter(Number.isFinite),m=mean(v);return {n:v.length,mean:m}}
+function monthKey(d){return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')}
+function lastSundayMarch(y){const d=new Date(Date.UTC(y,2,31));return new Date(Date.UTC(y,2,31-d.getUTCDay()))}
+function isDst(d){const last=lastSundayMarch(d.getUTCFullYear());return d.getUTCMonth()===2&&d.getUTCDate()===last.getUTCDate()&&d.getUTCHours()===1}
+function makeRuns(rows,key){let runs=[],run=[];for(let i=0;i<rows.length;i++){const r=rows[i],missing=!Number.isFinite(r[key]);if(missing){if(run.length&&r.t-run[run.length-1].t!==900000){runs.push(run);run=[]}run.push(r)}else if(run.length){runs.push(run);run=[]}}if(run.length)runs.push(run);return runs}
+function htmlTable(headers,rows){return '<table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function plot(id,traces,layout={}){Plotly.newPlot(id,traces,{margin:{l:55,r:20,t:24,b:55},paper_bgcolor:'transparent',plot_bgcolor:'transparent',font:{color:'#344054'},hovermode:'x unified',legend:{orientation:'h',y:1.12},...layout},{responsive:true,displaylogo:false})}
+function rowsByMonth(rows,key){const m={};rows.forEach(r=>{const k=monthKey(r.date);(m[k]??=[]).push(r[key])});return Object.keys(m).sort().map(k=>({x:k,y:mean(m[k])}))}
+function selectFiltered(){const s=$('start').value?Date.parse($('start').value+'T00:00:00Z'):-Infinity,e=$('end').value?Date.parse($('end').value+'T23:59:59Z'):Infinity;filtered=joined.filter(r=>r.t>=s&&r.t<=e);renderAll()}
+function renderAll(){
+ const gs=stats(filtered.map(r=>r.g)),as=stats(filtered.map(r=>r.a)),fs=stats(filtered.map(r=>r.f));const pairs=filtered.filter(r=>Number.isFinite(r.a)&&Number.isFinite(r.f));const errs=pairs.map(r=>r.f-r.a),mae=mean(errs.map(Math.abs)),rmse=Math.sqrt(mean(errs.map(x=>x*x))),bias=mean(errs);let corr=NaN;if(pairs.length>1){const am=mean(pairs.map(r=>r.a)),fm=mean(pairs.map(r=>r.f));const cov=mean(pairs.map(r=>(r.a-am)*(r.f-fm)));const sdA=Math.sqrt(mean(pairs.map(r=>(r.a-am)**2))),sdF=Math.sqrt(mean(pairs.map(r=>(r.f-fm)**2)));corr=cov/(sdA*sdF)}
+ $('mGen').textContent=num(gs.mean)+' MW';$('mActual').textContent=num(as.mean)+' MW';$('mMae').textContent=num(mae)+' MW';$('mCorr').textContent=Number.isFinite(corr)?corr.toFixed(3):'—';
+ const choice=$('series').value,defs=[['g','Total generation','#3978c6'],['a','Actual wind','#159b76'],['f','Wind forecast','#df9135']].filter(x=>choice==='all'||x[0]==={generation:'g',actual:'a',forecast:'f'}[choice]);
+ const monthTraces=defs.map(([k,n,c])=>{const d=rowsByMonth(filtered,k);return {x:d.map(x=>x.x),y:d.map(x=>x.y),name:n,type:'scatter',mode:'lines+markers',line:{color:c,width:2}}});plot('monthly',monthTraces,{yaxis:{title:'Average MW'}});
+ const byDay={};filtered.forEach(r=>{const k=r.date.toISOString().slice(0,10);(byDay[k]??=[]).push(r)});const days=Object.keys(byDay).sort();plot('daily',defs.map(([k,n,c])=>({x:days,y:days.map(d=>mean(byDay[d].map(r=>r[k]))),name:n,type:'scatter',mode:'lines',connectgaps:false,line:{color:c}})),{yaxis:{title:'Daily mean MW'}});
+ if(pairs.length){const sample=pairs.length>10000?pairs.filter((_,i)=>i%Math.ceil(pairs.length/10000)===0):pairs;const max=Math.max(...sample.map(r=>Math.max(r.a,r.f)));plot('scatter',[{x:sample.map(r=>r.a),y:sample.map(r=>r.f),mode:'markers',type:'scatter',name:'Observations',marker:{size:4,opacity:.35,color:'#3978c6'}},{x:[0,max],y:[0,max],mode:'lines',name:'Perfect forecast',line:{dash:'dash',color:'#c65a5a'}}],{xaxis:{title:'Actual wind (MW)'},yaxis:{title:'Forecast wind (MW)'},hovermode:'closest'});
+ const em={};pairs.forEach(r=>{const k=monthKey(r.date);(em[k]??=[]).push(r.f-r.a)});const keys=Object.keys(em).sort();plot('errors',[{x:keys,y:keys.map(k=>mean(em[k].map(Math.abs))),name:'MAE',mode:'lines+markers'},{x:keys,y:keys.map(k=>mean(em[k])),name:'Bias',mode:'lines+markers'},{x:keys,y:keys.map(k=>Math.sqrt(mean(em[k].map(x=>x*x)))),name:'RMSE',mode:'lines+markers'}],{yaxis:{title:'Error MW'}});
+ $('forecastMetrics').innerHTML=htmlTable(['Metric','Value'],[['Paired observations',pairs.length.toLocaleString()],['MAE',num(mae)+' MW'],['RMSE',num(rmse)+' MW'],['Bias (forecast − actual)',num(bias)+' MW'],['Correlation',Number.isFinite(corr)?corr.toFixed(4):'—']]);
+ }else{$('forecastMetrics').textContent='No paired observations in selected date range.'}
+ const hours=Array.from({length:24},(_,h)=>filtered.filter(r=>r.date.getUTCHours()===h));plot('hourly',[['g','Total generation'],['a','Actual wind'],['f','Wind forecast']].map(([k,n])=>({x:hours.map((_,i)=>String(i).padStart(2,'0')+':00'),y:hours.map(a=>mean(a.map(r=>r[k]))),name:n,mode:'lines+markers'})),{xaxis:{title:'UTC hour'},yaxis:{title:'Mean MW'}});
+ const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];const wd=weekdays.map((n,i)=>filtered.filter(r=>r.date.getUTCDay()===i));plot('weekday',[{x:weekdays,y:wd.map(a=>mean(a.map(r=>r.g))),name:'Total generation',type:'bar'},{x:weekdays,y:wd.map(a=>mean(a.map(r=>r.a))),name:'Actual wind',mode:'lines+markers'}],{yaxis:{title:'Mean MW'}});
+ renderQuality();
+}
+function renderQuality(){const specs=[['Total generation',gen,'g','gi'],['Actual wind',wind,'a','ai'],['Wind forecast',wind,'f','fi']];let quality=[],cats=[];const runsMap={};
+ specs.forEach(([name,rows,key,flag])=>{const miss=rows.filter(r=>!Number.isFinite(r[key]));const runs=makeRuns(rows,key);const dst=miss.filter(r=>isDst(r.date));const dstSet=new Set(dst.map(r=>r.t));const short=runs.filter(run=>run.length<=4).flat();const long=runs.filter(run=>run.length>4).flat();const shortOrd=short.filter(r=>!dstSet.has(r.t));const longOrd=long.filter(r=>!dstSet.has(r.t));const flagged=rows.filter(r=>r[flag]);quality.push([name,rows.length.toLocaleString(),miss.length.toLocaleString(),(miss.length/rows.length*100).toFixed(3)+'%',flagged.length.toLocaleString(),runs.length,shortOrd.length,longOrd.length,dst.length]);cats.push({name,long:longOrd.length,short:shortOrd.length,dst:dst.length});runsMap[name]=runs.map(run=>({start:run[0].date.toISOString().replace('T',' ').slice(0,16),end:run[run.length-1].date.toISOString().replace('T',' ').slice(0,16),rows:run.length,hours:(run.length*.25).toFixed(2),type:run.every(r=>isDst(r.date))?'DST exception':run.length<=4?'Short gap (≤4)':'Long gap (>4)'}));});
+ $('qualityTable').innerHTML=htmlTable(['Series','Rows','Missing','Missing %','Imputation flags','Runs','Short-gap rows¹','Long-gap rows','DST rows'],quality);
+ plot('qualityChart',[{x:cats.map(x=>x.name),y:cats.map(x=>x.long),name:'Long gaps retained',type:'bar'},{x:cats.map(x=>x.name),y:cats.map(x=>x.short),name:'Short gaps (non-DST)',type:'bar'},{x:cats.map(x=>x.name),y:cats.map(x=>x.dst),name:'DST exceptions',type:'bar'}],{barmode:'stack',yaxis:{title:'Missing 15-minute rows'}});
+ const monthly={};specs.forEach(([name,rows,key])=>{const bucket={};rows.forEach(r=>{const k=monthKey(r.date);(bucket[k]??={n:0,ok:0});bucket[k].n++;if(Number.isFinite(r[key]))bucket[k].ok++});Object.entries(bucket).forEach(([k,v])=>(monthly[name]??=[]).push({x:k,y:v.ok/v.n*100}))});plot('completeness',Object.entries(monthly).map(([name,d])=>({x:d.map(x=>x.x),y:d.map(x=>x.y),name,mode:'lines+markers'})),{yaxis:{title:'Available observations (%)',range:[0,100]}});
+ function renderRuns(){const name=$('qualitySeries').value;const r=runsMap[name]||[];$('runsTable').innerHTML=htmlTable(['Start (UTC)','End (UTC)','Rows','Duration (h)','Classification'],r.map(x=>[x.start,x.end,x.rows,x.hours,x.type]));}$('qualitySeries').onchange=renderRuns;renderRuns();
+}
+async function load(){try{const [g,w]=await Promise.all([fetch(DATA.generation).then(r=>{if(!r.ok)throw Error('Could not load generation CSV');return r.text()}),fetch(DATA.wind).then(r=>{if(!r.ok)throw Error('Could not load wind CSV');return r.text()})]);const gp=Papa.parse(g,{header:true,dynamicTyping:true,skipEmptyLines:true}).data,wp=Papa.parse(w,{header:true,dynamicTyping:true,skipEmptyLines:true}).data;
+ gen=gp.map(r=>({t:parseTime(r['Unnamed: 0']),date:parseTime(r['Unnamed: 0']),g:Number.isFinite(r.actual_generation_mw)?r.actual_generation_mw:NaN,gi:parseBool(r.actual_generation_mw_was_imputed)})).filter(r=>r.t!==null).sort((a,b)=>a.t-b.t);
+ wind=wp.map(r=>({t:parseTime(r.Time),date:parseTime(r.Time),f:Number.isFinite(r['FORECAST WIND GENERATION (MW)'])?r['FORECAST WIND GENERATION (MW)']:NaN,a:Number.isFinite(r['ACTUAL WIND GENERATION (MW)'])?r['ACTUAL WIND GENERATION (MW)']:NaN,fi:parseBool(r['FORECAST WIND GENERATION (MW)_was_imputed']),ai:parseBool(r['ACTUAL WIND GENERATION (MW)_was_imputed'])})).filter(r=>r.t!==null).sort((a,b)=>a.t-b.t);
+ const map=new Map();gen.forEach(r=>map.set(r.t,{...r,a:NaN,f:NaN,ai:false,fi:false}));wind.forEach(r=>{const old=map.get(r.t)||{t:r.t,date:r.date,g:NaN,gi:false};map.set(r.t,{...old,a:r.a,f:r.f,ai:r.ai,fi:r.fi})});joined=[...map.values()].sort((a,b)=>a.t-b.t);const dates=joined.map(r=>r.date).sort((a,b)=>a-b);$('start').value=dates[0].toISOString().slice(0,10);$('end').value=dates[dates.length-1].toISOString().slice(0,10);$('status').textContent=`Loaded ${gen.length.toLocaleString()} generation rows and ${wind.length.toLocaleString()} wind rows. Times are displayed as UTC-naive source timestamps.`;selectFiltered();}catch(e){$('status').className='error';$('status').textContent=e.message+'. Check that both CSV files are in the data/ folder and that the site is served over HTTP(S).'}}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tabcontent').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));setTimeout(()=>window.dispatchEvent(new Event('resize')),60)}));$('apply').onclick=selectFiltered;$('reset').onclick=()=>{const d=joined.map(r=>r.date).sort((a,b)=>a-b);$('start').value=d[0].toISOString().slice(0,10);$('end').value=d[d.length-1].toISOString().slice(0,10);$('series').value='all';selectFiltered()};$('series').onchange=selectFiltered;load();
+</script>
+</body></html>

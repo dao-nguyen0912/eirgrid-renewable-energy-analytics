@@ -56,7 +56,7 @@ main{max-width:1200px;margin:22px auto;padding:0 18px}.toolbar,.card,.metric{bac
 <footer class="muted" style="padding:8px 2px 25px">All statistics are computed in your browser from the CSV files in this repository. Missing values are excluded from averages, not treated as zero.</footer>
 </main>
 <script>
-const DATA={generation:'data_app/generation_imputed.csv',wind:'data_app/wind_imputed.csv'};
+const DATA={generation:'data/generation_imputed.csv',wind:'data/wind_imputed.csv'};
 let gen=[],wind=[],joined=[],filtered=[];
 const $=id=>document.getElementById(id), num=x=>Number.isFinite(x)?x.toLocaleString(undefined,{maximumFractionDigits:1}):'—';
 function parseBool(v){return String(v).toLowerCase()==='true'||v===1||v==='1'}

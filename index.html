@@ -60,7 +60,18 @@ const DATA={generation:'data/generation_imputed.csv',wind:'data/wind_imputed.csv
 let gen=[],wind=[],joined=[],filtered=[];
 const $=id=>document.getElementById(id), num=x=>Number.isFinite(x)?x.toLocaleString(undefined,{maximumFractionDigits:1}):'—';
 function parseBool(v){return String(v).toLowerCase()==='true'||v===1||v==='1'}
-function parseTime(v){if(v===null||v===undefined||String(v).trim()==='')return null;const raw=String(v).trim();const iso=/Z$|[+-]\d{2}:?\d{2}$/.test(raw)?raw:raw.replace(' ','T')+'Z';const d=new Date(iso);return Number.isNaN(d.getTime())?null:d}
+function parseTime(v){
+ if(v===null||v===undefined||String(v).trim()==='')return null;
+ const raw=String(v).trim();
+ // Source CSV timestamps are naive strings such as "2023-11-15 00:00:00".
+ // Inspect only the time portion for a timezone suffix; the date's "-15"
+ // must never be mistaken for a UTC offset.
+ const normalized=raw.includes('T')?raw:raw.replace(' ','T');
+ const timePart=normalized.includes('T')?normalized.slice(normalized.indexOf('T')+1):'';
+ const hasTimezone=/Z$|[+-]\d{2}:?\d{2}$/i.test(timePart);
+ const d=new Date(hasTimezone?normalized:normalized+'Z');
+ return Number.isNaN(d.getTime())?null:d;
+}
 function mean(a){const v=a.filter(Number.isFinite);return v.length?v.reduce((s,x)=>s+x,0)/v.length:NaN}
 function stats(a){const v=a.filter(Number.isFinite),m=mean(v);return {n:v.length,mean:m}}
 function monthKey(d){return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')}
